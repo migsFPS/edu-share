@@ -294,8 +294,41 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function getAnswerForQuestion(index) {
+    return document.querySelector('#questions input[name="q' + index + '"]:checked');
+  }
+
+  function showQuestionValidation(message) {
+    var form = $('quizForm');
+    if (!form) return;
+    var notice = $('questionValidationMessage');
+    if (!notice) {
+      notice = document.createElement('p');
+      notice.id = 'questionValidationMessage';
+      notice.className = 'question-validation-message';
+      notice.setAttribute('role', 'alert');
+      var nav = form.querySelector('.quiz-nav-row');
+      form.insertBefore(notice, nav || null);
+    }
+    notice.textContent = message;
+    notice.classList.add('visible');
+  }
+
+  function clearQuestionValidation() {
+    var notice = $('questionValidationMessage');
+    if (notice) {
+      notice.textContent = '';
+      notice.classList.remove('visible');
+    }
+  }
+
   function nextQuestion() {
     var qs = (state.quizData && state.quizData.questions) || [];
+    if (!getAnswerForQuestion(state.currentIndex)) {
+      showQuestionValidation('Please answer this question before moving to the next one.');
+      return;
+    }
+    clearQuestionValidation();
     if (state.currentIndex < qs.length - 1) {
       state.currentIndex++;
       updateQuestionNav();
@@ -332,6 +365,8 @@
       var txt = document.createElement('p');
       txt.className = 'q-text';
       txt.textContent = (q.type === 'tf' ? 'True or False: ' : '') + q.text;
+      var questionLength = txt.textContent.length;
+      txt.classList.add(questionLength > 180 ? 'q-text-long' : questionLength > 100 ? 'q-text-medium' : 'q-text-short');
 
       var opts = document.createElement('div');
       opts.className = 'q-opts';
@@ -348,12 +383,14 @@
 
         var sp = document.createElement('span');
         sp.textContent = o;
+        if (String(o).length > 150) lab.classList.add('q-opt-long');
 
         lab.appendChild(inp);
         lab.appendChild(sp);
 
         // Interactive visual container: toggle selected style on selection
         inp.addEventListener('change', function () {
+          clearQuestionValidation();
           opts.querySelectorAll('.q-opt').forEach(function (b) {
             b.classList.remove('selected');
           });
@@ -558,6 +595,16 @@
     enableQuizScrolling();
 
     var qs = state.quizData.questions;
+    var unansweredIndex = qs.findIndex(function (q, i) { return !getAnswerForQuestion(i); });
+    if (unansweredIndex !== -1) {
+      state.currentIndex = unansweredIndex;
+      updateQuestionNav();
+      showQuestionValidation('Please answer all required questions before submitting your quiz.');
+      var unansweredCard = $('qcard' + unansweredIndex);
+      if (unansweredCard) unansweredCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    clearQuestionValidation();
     var cards = $('questions').querySelectorAll('.q-card');
     var score = 0;
     var skipped = 0;
@@ -588,6 +635,8 @@
       var txt = document.createElement('p');
       txt.className = 'q-text';
       txt.textContent = (q.type === 'tf' ? 'True or False: ' : '') + q.text;
+      var questionLength = txt.textContent.length;
+      txt.classList.add(questionLength > 180 ? 'q-text-long' : questionLength > 100 ? 'q-text-medium' : 'q-text-short');
 
       var opts = document.createElement('div');
       opts.className = 'q-opts';

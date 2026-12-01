@@ -250,24 +250,51 @@
     };
   }
  
-  function makeCloze(sent, cands, ctx) {
-    var ans = pickAnswer(cands, ctx.diff);
-    if (!ans) return null;
-    var blanked = swapToken(sent, ans, '_____');
-    if (!blanked) return null;
-    var d = ans.numeric ? numericDistractors(ans.text) : pickDistractors(ans, ctx.pool, tokenSet(sent), ctx.diff, 3);
-    if (!d) return null;
-    var options = shuffle([ans.text].concat(d));
-    if (new Set(options.map(function (o) { return o.toLowerCase(); })).size !== 4) return null;
+  function makeKnowledgeMC(sent, allSentences, ctx) {
+    // Use ordinary multiple-choice questions instead of fill-in-the-blank items.
+    var answer = sent.trim();
+    if (answer.length > 260) answer = answer.slice(0, 257).replace(/\s+\S*$/, '') + '...';
+    var alternatives = allSentences
+      .filter(function (item) { return item !== sent; })
+      .map(function (item) { return item.trim(); })
+      .filter(function (item) { return item.length >= 25 && item.length <= 300; });
+
+    if (alternatives.length < 3) return null;
+
+    // Easy uses clear, direct alternatives; Medium uses comparable statements;
+    // Hard uses alternatives closest in length, making comparison more demanding.
+    if (ctx.diff === 'Hard') {
+      alternatives = alternatives.map(function (item) {
+        return { text: item, distance: Math.abs(item.length - answer.length) };
+      }).sort(function (a, b) { return a.distance - b.distance; })
+        .slice(0, Math.min(12, alternatives.length))
+        .map(function (item) { return item.text; });
+    } else if (ctx.diff === 'Medium') {
+      alternatives = alternatives.filter(function (item) {
+        return Math.abs(item.length - answer.length) <= Math.max(100, answer.length);
+      });
+      if (alternatives.length < 3) {
+        alternatives = allSentences.filter(function (item) { return item !== sent; });
+      }
+    } else {
+      alternatives = shuffle(alternatives);
+    }
+
+    var options = shuffle([answer].concat(shuffle(alternatives).slice(0, 3)));
+    if (new Set(options.map(function (item) { return item.toLowerCase(); })).size !== 4) return null;
     return {
       type: 'mc',
-      text: 'Fill in the blank: ' + blanked,
+      text: ctx.diff === 'Easy'
+        ? 'According to the lesson, which statement is correct?'
+        : ctx.diff === 'Hard'
+          ? 'Which statement most accurately represents the concept discussed in the lesson?'
+          : 'Which statement best explains the lesson?',
       options: options,
-      correct: options.indexOf(ans.text),
-      explain: 'Full statement: ' + sent
+      correct: options.indexOf(answer),
+      explain: 'This statement is supported by the lesson material: ' + sent
     };
   }
- 
+
   function makeTF(sent, cands, ctx, wantTrue) {
     if (wantTrue) {
       return { type: 'tf', text: sent, options: ['True', 'False'], correct: 0, explain: 'This statement comes directly from your material.' };
@@ -320,7 +347,7 @@
         if (tryTypes[t] === 'mc') {
           var def = defs.get(s);
           if (def && termList.length >= 4 && Math.random() < 0.6) q = makeDefinition(def, ctx);
-          if (!q) q = makeCloze(s, cands, ctx);
+          if (!q) q = makeKnowledgeMC(s, sents, ctx);
         } else {
           q = makeTF(s, cands, ctx, tfIdx % 2 === 0);
         }

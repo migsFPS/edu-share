@@ -757,3 +757,73 @@ html.quiz-scroll-enabled,
 }
 
 
+
+
+/* Responsive assessment question layout: consistent card sizing on every screen */
+#activeQuizScreen .active-quiz-centered-wrap,
+#activeQuizScreen #questions,
+#activeQuizScreen .q-card {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+#activeQuizScreen .q-card.active-q {
+  min-height: clamp(360px, calc(100vh - 350px), 560px);
+  max-height: calc(100vh - 300px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(18px, 3vw, 34px) clamp(16px, 4vw, 38px);
+}
+
+#activeQuizScreen .q-text {
+  overflow-wrap: anywhere;
+  word-break: normal;
+  text-wrap: pretty;
+  margin-bottom: clamp(14px, 2vh, 26px);
+}
+
+#activeQuizScreen .q-text.q-text-short { font-size: clamp(19px, 2.1vw, 24px); }
+#activeQuizScreen .q-text.q-text-medium { font-size: clamp(17px, 1.8vw, 21px); line-height: 1.42; }
+#activeQuizScreen .q-text.q-text-long { font-size: clamp(15px, 1.45vw, 18px); line-height: 1.38; }
+
+#activeQuizScreen .q-opt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  padding: clamp(12px, 1.6vw, 18px) clamp(13px, 2vw, 22px);
+}
+
+#activeQuizScreen .q-opt.q-opt-long {
+  font-size: clamp(13px, 1.15vw, 15px);
+  line-height: 1.35;
+}
+
+.question-validation-message {
+  display: none;
+  margin: 14px 0;
+  padding: 11px 14px;
+  border: 1px solid #f0b4b4;
+  border-radius: 10px;
+  background: #fff4f4;
+  color: #a32121;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.question-validation-message.visible { display: block; }
+
+@media (max-width: 700px) {
+  #activeQuizScreen .q-card.active-q {
+    min-height: 0;
+    max-height: calc(100vh - 260px);
+    justify-content: flex-start;
+    padding: 18px 16px;
+  }
+  #activeQuizScreen .q-text.q-text-short { font-size: 19px; }
+  #activeQuizScreen .q-text.q-text-medium { font-size: 17px; }
+  #activeQuizScreen .q-text.q-text-long { font-size: 15px; }
+  #activeQuizScreen .q-opt { gap: 10px; padding: 12px; }
+}
