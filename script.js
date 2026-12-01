@@ -1,10 +1,13 @@
 /* =====================================================================
    EduShare – Smart Quiz Generator (script.js)
-   Supports PDF, DOCX, PPTX, TXT, PNG, JPG and JPEG.
-   Question types: Multiple choice, True/False, Mixed.
+   Supports: PDF, DOCX, PPTX, TXT, PNG, JPG and JPEG.
+   Question types: Multiple Choice, True/False, Mixed.
    ===================================================================== */
+
 (function () {
   'use strict';
+
+  /* ------------------------------ CONFIG ------------------------------ */
 
   var CONFIG = {
     AI_ENDPOINT: '',
@@ -29,16 +32,21 @@
     'you your yours however therefore thus may might must shall used use using called known based given figure table ' +
     'chapter page example examples following').split(' '));
 
-  var PRON = new Set(['this', 'that', 'it', 'there', 'these', 'those', 'which', 'what', 'he', 'she', 'they', 'we', 'you', 'one', 'i', 'here']);
+  var PRON = new Set([
+    'this', 'that', 'it', 'there', 'these', 'those', 'which',
+    'what', 'he', 'she', 'they', 'we', 'you', 'one', 'i', 'here'
+  ]);
 
   function shuffle(a) {
     a = a.slice();
+
     for (var i = a.length - 1; i > 0; i--) {
       var j = Math.floor(Math.random() * (i + 1));
       var t = a[i];
       a[i] = a[j];
       a[j] = t;
     }
+
     return a;
   }
 
@@ -50,22 +58,34 @@
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
   }
 
+  /* Split raw text into clean sentences */
+
   function splitSentences(raw) {
-    var t = String(raw || '').replace(/\r/g, '\n').replace(/[\u00a0\t]+/g, ' ').replace(/\u0001/g, ' ');
+    var t = String(raw || '')
+      .replace(/\r/g, '\n')
+      .replace(/[\u00a0\t]+/g, ' ')
+      .replace(/\u0001/g, ' ');
+
     t = t.replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
     t = t.replace(/(\d)\.(?=\d)/g, '$1\u0001');
+
     t = t.replace(/\b(?:e\.g|i\.e|etc|vs|fig|eq|dr|mr|ms|mrs|prof)\./gi, function (m) {
       return m.replace(/\./g, '\u0001');
     });
 
-    var lines = t.split(/\n+/).map(function (s) {
-      return s.replace(/\s+/g, ' ').trim();
-    }).filter(Boolean);
+    var lines = t.split(/\n+/)
+      .map(function (s) {
+        return s.replace(/\s+/g, ' ').trim();
+      })
+      .filter(Boolean);
 
     var segs = [];
+
     lines.forEach(function (line) {
       var prev = segs[segs.length - 1];
-      if (prev && !/[.!?:]$/.test(prev) && (/^[a-z(]/.test(line) || prev.length > 70)) {
+
+      if (prev && !/[.!?:]$/.test(prev) &&
+        (/^[a-z(]/.test(line) || prev.length > 70)) {
         segs[segs.length - 1] = prev + ' ' + line;
       } else {
         segs.push(line);
@@ -79,7 +99,10 @@
       var parts = seg.match(/[^.!?]+(?:[.!?]+|$)/g) || [];
 
       parts.forEach(function (p) {
-        p = p.replace(/\u0001/g, '.').replace(/\s+/g, ' ').trim();
+        p = p.replace(/\u0001/g, '.')
+          .replace(/\s+/g, ' ')
+          .trim();
+
         p = p.replace(/^[\u2022\u25CF\u25AA•*\-–]+\s*/, '');
 
         if (p.length < 25 || p.length > 260) return;
@@ -88,9 +111,11 @@
         if (/https?:|www\./i.test(p)) return;
 
         var letters = (p.match(/[A-Za-z]/g) || []).length;
+
         if (letters / p.length < 0.6) return;
 
         var key = p.toLowerCase();
+
         if (seen.has(key)) return;
 
         seen.add(key);
@@ -103,11 +128,18 @@
 
   function wordFreq(text) {
     var f = {};
-    (String(text).toLowerCase().match(/[a-z][a-z'-]{2,}/g) || []).forEach(function (w) {
-      if (!STOP.has(w)) f[w] = (f[w] || 0) + 1;
-    });
+
+    (String(text).toLowerCase().match(/[a-z][a-z'-]{2,}/g) || [])
+      .forEach(function (w) {
+        if (!STOP.has(w)) {
+          f[w] = (f[w] || 0) + 1;
+        }
+      });
+
     return f;
   }
+
+  /* Possible answer tokens in a sentence */
 
   function candidatesOf(s, freq) {
     var out = [];
@@ -117,6 +149,7 @@
     while ((m = re.exec(s))) {
       var tok = m[0];
       var idx = m.index;
+
       var prevCh = s.charAt(idx - 1) || ' ';
       var nextCh = s.charAt(idx + tok.length) || ' ';
 
@@ -125,7 +158,10 @@
         if (/[A-Za-z_\-]/.test(prevCh) || /[A-Za-z_]/.test(nextCh)) continue;
 
         var before = s.slice(Math.max(0, idx - 12), idx);
-        if (/(fig(ure)?|table|chapter|page|section|slide|item|part|q|no|step|week|unit|module)\.?\s*$/i.test(before)) continue;
+
+        if (/(fig(ure)?|table|chapter|page|section|slide|item|part|q|no|step|week|unit|module)\.?\s*$/i.test(before)) {
+          continue;
+        }
 
         out.push({
           text: tok,
@@ -136,13 +172,16 @@
           proper: false,
           score: 2
         });
+
         continue;
       }
 
       var lower = tok.toLowerCase();
       var acronym = /^[A-Z]{2,6}$/.test(tok);
 
-      if (STOP.has(lower) || (tok.length < 4 && !acronym) || tok.length > 25) continue;
+      if (STOP.has(lower) || (tok.length < 4 && !acronym) || tok.length > 25) {
+        continue;
+      }
 
       var proper = idx > 0 && /^[A-Z]/.test(tok) && !acronym;
 
@@ -163,9 +202,11 @@
   }
 
   function sentScore(s, freq) {
-    return candidatesOf(s, freq).slice(0, 3).reduce(function (n, c) {
-      return n + c.score;
-    }, 0);
+    return candidatesOf(s, freq)
+      .slice(0, 3)
+      .reduce(function (n, c) {
+        return n + c.score;
+      }, 0);
   }
 
   function tokenSet(s) {
@@ -176,29 +217,36 @@
     var map = new Map();
 
     sents.forEach(function (s) {
-      candidatesOf(s, freq).filter(function (c) {
-        return !c.numeric;
-      }).slice(0, 4).forEach(function (c) {
-        if (!map.has(c.lower)) {
-          map.set(c.lower, {
-            lower: c.lower,
-            freq: freq[c.lower] || 1,
-            acronym: c.acronym
-          });
-        }
-      });
+      candidatesOf(s, freq)
+        .filter(function (c) {
+          return !c.numeric;
+        })
+        .slice(0, 4)
+        .forEach(function (c) {
+          if (!map.has(c.lower)) {
+            map.set(c.lower, {
+              lower: c.lower,
+              freq: freq[c.lower] || 1,
+              acronym: c.acronym
+            });
+          }
+        });
     });
 
     return Array.from(map.values());
   }
 
+  /* Replace a whole-token occurrence */
+
   function swapToken(s, cand, replacement) {
     var tok = esc(cand.text);
+
     var re = cand.numeric
       ? new RegExp('(^|[^A-Za-z0-9.])' + tok + '(?![A-Za-z0-9]|\\.\\d)', 'g')
       : new RegExp('(^|[^A-Za-z0-9])' + tok + '(?![A-Za-z0-9])', 'gi');
 
     var n = 0;
+
     var res = s.replace(re, function (m, p1) {
       n++;
       return p1 + replacement;
@@ -228,21 +276,29 @@
 
     if (difficulty === 'Hard') {
       var rest = list.slice(1, 5);
-      return rest.length ? rest[Math.floor(Math.random() * rest.length)] : list[0];
+
+      return rest.length
+        ? rest[Math.floor(Math.random() * rest.length)]
+        : list[0];
     }
 
     var top = list.slice(0, 3);
+
     return top[Math.floor(Math.random() * top.length)];
   }
 
   function styleFn(ans) {
-    if (ans.acronym) return function (w) {
-      return w.toUpperCase();
-    };
+    if (ans.acronym) {
+      return function (w) {
+        return w.toUpperCase();
+      };
+    }
 
-    if (/^[A-Z]/.test(ans.text)) return function (w) {
-      return cap(w);
-    };
+    if (/^[A-Z]/.test(ans.text)) {
+      return function (w) {
+        return cap(w);
+      };
+    }
 
     return function (w) {
       return w;
@@ -258,7 +314,8 @@
 
     if (c.length < n) {
       c = pool.filter(function (w) {
-        return w.lower !== ans.lower && !sentTokens.has(w.lower);
+        return w.lower !== ans.lower &&
+          !sentTokens.has(w.lower);
       });
     }
 
@@ -272,11 +329,13 @@
             Math.abs(w.freq - (ans.score || 1)) * 0.5 +
             Math.random() * 2
         };
-      }).sort(function (a, b) {
-        return a.d - b.d;
-      }).map(function (x) {
-        return x.w;
-      });
+      })
+        .sort(function (a, b) {
+          return a.d - b.d;
+        })
+        .map(function (x) {
+          return x.w;
+        });
     } else {
       c = shuffle(c);
     }
@@ -286,7 +345,9 @@
     var seen = new Set([ans.text.toLowerCase()]);
 
     for (var i = 0; i < c.length && out.length < n; i++) {
-      var disp = c[i].acronym ? c[i].lower.toUpperCase() : style(c[i].lower);
+      var disp = c[i].acronym
+        ? c[i].lower.toUpperCase()
+        : style(c[i].lower);
 
       if (!seen.has(disp.toLowerCase())) {
         seen.add(disp.toLowerCase());
@@ -299,10 +360,12 @@
 
   function numericDistractors(tok) {
     var val = parseFloat(tok);
+
     if (!isFinite(val)) return null;
 
     var dec = (tok.split('.')[1] || '').length;
     var mag = val === 0 ? 0 : Math.floor(Math.log10(Math.abs(val)));
+
     var step = Math.max(
       dec ? Math.pow(10, -dec) : 1,
       Math.pow(10, Math.max(mag - 1, 0))
@@ -317,11 +380,15 @@
 
       var k = Math.floor(Math.random() * 5) + 1;
       var sign = Math.random() < 0.5 ? -1 : 1;
+
       var v = val + sign * k * step;
 
-      if (val >= 0 && v < 0) v = val + k * step;
+      if (val >= 0 && v < 0) {
+        v = val + k * step;
+      }
 
       var s = v.toFixed(dec);
+
       if (!seen.has(s)) {
         seen.add(s);
         out.push(s);
@@ -331,10 +398,13 @@
     return out.length === 3 ? out : null;
   }
 
+  /* ===================== DEFINITION QUESTIONS ===================== */
+
   var DEF_RE = /^(?:the |a |an )?([A-Za-z][A-Za-z0-9\-\/'() ]{2,50}?) (?:is defined as|is called|refers to|is known as|means|is|are) (.{20,})$/i;
 
   function parseDefinition(s) {
     var m = DEF_RE.exec(s);
+
     if (!m) return null;
 
     var term = m[1].trim();
@@ -342,13 +412,18 @@
 
     if (words.length > 5) return null;
     if (PRON.has(words[0].toLowerCase())) return null;
+
     if (words.every(function (w) {
       return STOP.has(w.toLowerCase());
-    })) return null;
+    })) {
+      return null;
+    }
 
     var def = m[2].trim().replace(/[.!]+$/, '');
 
-    if (new RegExp('\\b' + esc(term) + '\\b', 'i').test(def)) return null;
+    if (new RegExp('\\b' + esc(term) + '\\b', 'i').test(def)) {
+      return null;
+    }
 
     return {
       term: cap(term),
@@ -372,11 +447,13 @@
             Math.abs(t.length - d.term.length) * 0.2 +
             Math.random()
         };
-      }).sort(function (a, b) {
-        return a.d - b.d;
-      }).map(function (x) {
-        return x.t;
-      });
+      })
+        .sort(function (a, b) {
+          return a.d - b.d;
+        })
+        .map(function (x) {
+          return x.t;
+        });
     } else {
       others = shuffle(others);
     }
@@ -385,62 +462,29 @@
 
     return {
       type: 'mc',
-      text: 'Which term is described by the following? “' + d.def + '”',
+      text: 'What term is described by the following? "' + d.def + '"',
       options: options,
       correct: options.indexOf(d.term),
       explain: d.sentence
     };
   }
 
-  /* Choose a question word only when the sentence contains a clue that supports it.
-     The answer choices remain complete statements from the uploaded lesson. */
+  /* ===================== ACCURATE QUESTION PROMPTS ===================== */
+
+  /*
+   * IMPORTANT:
+   * Sentence-based MCQs use complete sentences as answer choices.
+   * Their prompt must therefore ask the learner to identify a statement.
+   *
+   * This avoids incorrect question types such as:
+   * "Who?" when the options are not people.
+   * "When?" when the options are not dates or times.
+   * "Why?" when the options are not reasons.
+   * "How?" when the options are not methods or processes.
+   */
+
   function makeKnowledgePrompt(sent, ctx) {
-    var clean = sent.replace(/[.!?]+$/, '').trim();
-    var words = clean.split(/\s+/);
-    var topic = words.slice(0, Math.min(6, words.length)).join(' ');
-    topic = topic.replace(/^(the|a|an)\s+/i, '');
-
-    if (topic.length > 65) {
-      topic = topic.slice(0, 62).replace(/\s+\S*$/, '') + '...';
-    }
-
-    var hasDate = /\b(?:18|19|20|21)\d{2}\b|\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\b|\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b|\b\d{1,2}:\d{2}\b/i.test(sent);
-
-    var hasReason = /\b(because|since|due to|because of|as a result of|in order to|so that|therefore|thus)\b/i.test(sent);
-
-    var hasMethod = /\b(by using|by|through|using|with the help of|via|method|process|steps)\b/i.test(sent);
-
-    var hasPerson = /\b(?:[A-Z][a-z]+\s+){0,2}(?:[A-Z][a-z]+)\b/.test(sent) &&
-      !/^(The|This|These|Those|A|An|It|They|He|She)\b/.test(sent);
-
-    var hasDefinition = /\b(is defined as|is called|refers to|is known as|means)\b/i.test(sent);
-
-    var styles = [];
-
-    if (hasDefinition) {
-      styles.push('What does the lesson say about ' + topic + '?');
-    }
-
-    if (hasPerson) {
-      styles.push('Who does the lesson mention in connection with ' + topic + '?');
-    }
-
-    if (hasDate) {
-      styles.push('When does the lesson say ' + topic + '?');
-    }
-
-    if (hasReason) {
-      styles.push('Why does the lesson say ' + topic + '?');
-    }
-
-    if (hasMethod) {
-      styles.push('How does the lesson explain ' + topic + '?');
-    }
-
-    styles.push('What does the lesson explain about ' + topic + '?');
-    styles.push('Which statement best describes ' + topic + '?');
-
-    return styles[Math.floor(Math.random() * styles.length)];
+    return 'Which statement is supported by the uploaded lesson?';
   }
 
   function makeKnowledgeMC(sent, allSentences, ctx) {
@@ -469,11 +513,14 @@
           text: item,
           distance: Math.abs(item.length - answer.length)
         };
-      }).sort(function (a, b) {
-        return a.distance - b.distance;
-      }).slice(0, Math.min(12, alternatives.length)).map(function (item) {
-        return item.text;
-      });
+      })
+        .sort(function (a, b) {
+          return a.distance - b.distance;
+        })
+        .slice(0, Math.min(12, alternatives.length))
+        .map(function (item) {
+          return item.text;
+        });
     } else if (ctx.diff === 'Medium') {
       alternatives = alternatives.filter(function (item) {
         return Math.abs(item.length - answer.length) <= Math.max(100, answer.length);
@@ -488,11 +535,15 @@
       alternatives = shuffle(alternatives);
     }
 
-    var options = shuffle([answer].concat(shuffle(alternatives).slice(0, 3)));
+    var options = shuffle(
+      [answer].concat(shuffle(alternatives).slice(0, 3))
+    );
 
     if (new Set(options.map(function (item) {
       return item.toLowerCase();
-    })).size !== 4) return null;
+    })).size !== 4) {
+      return null;
+    }
 
     return {
       type: 'mc',
@@ -502,6 +553,8 @@
       explain: 'This statement is supported by the lesson material: ' + sent
     };
   }
+
+  /* ===================== TRUE OR FALSE ===================== */
 
   function makeTF(sent, cands, ctx, wantTrue) {
     if (wantTrue) {
@@ -515,6 +568,7 @@
     }
 
     var ans = pickAnswer(cands, ctx.diff);
+
     if (!ans) return null;
 
     var d = ans.numeric
@@ -524,6 +578,7 @@
     if (!d) return null;
 
     var changed = swapToken(sent, ans, d[0]);
+
     if (!changed || changed === sent) return null;
 
     return {
@@ -531,22 +586,36 @@
       text: changed,
       options: ['True', 'False'],
       correct: 1,
-      explain: 'The original statement is: “' + sent + '”'
+      explain: 'The original statement is: "' + sent + '"'
     };
   }
+
+  /* ===================== DUPLICATE CHECKING ===================== */
 
   function questionKey(q) {
     var options = Array.isArray(q.options)
       ? q.options.map(function (option) {
-        return String(option).trim().toLowerCase().replace(/\s+/g, ' ');
+        return String(option)
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, ' ');
       }).sort().join('|')
       : '';
 
-    var explanation = String(q.explain || '').trim().toLowerCase().replace(/\s+/g, ' ');
-    var question = String(q.text || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    var explanation = String(q.explain || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+
+    var question = String(q.text || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
 
     return [q.type || '', question, options, explanation].join('::');
   }
+
+  /* ===================== LOCAL QUIZ GENERATOR ===================== */
 
   function generateLocal(opts) {
     var text = opts.text;
@@ -557,7 +626,9 @@
     var sents = splitSentences(text);
 
     if (sents.length < 3) {
-      throw new Error('I could not find enough full sentences in this material to build a quiz. Try a file with more explanatory text.');
+      throw new Error(
+        'I could not find enough full sentences in this material to build a quiz. Try a file with more explanatory text.'
+      );
     }
 
     var freq = wordFreq(text);
@@ -566,12 +637,19 @@
 
     sents.forEach(function (s) {
       var d = parseDefinition(s);
-      if (d) defs.set(s, d);
+
+      if (d) {
+        defs.set(s, d);
+      }
     });
 
-    var termList = Array.from(new Set(Array.from(defs.values()).map(function (d) {
-      return d.term;
-    })));
+    var termList = Array.from(
+      new Set(
+        Array.from(defs.values()).map(function (d) {
+          return d.term;
+        })
+      )
+    );
 
     var ctx = {
       diff: difficulty,
@@ -580,7 +658,10 @@
     };
 
     var order = sents.map(function (s) {
-      return { s: s, sc: sentScore(s, freq) };
+      return {
+        s: s,
+        sc: sentScore(s, freq)
+      };
     });
 
     if (difficulty === 'Easy') {
@@ -591,6 +672,7 @@
       order.forEach(function (o) {
         o.sc = o.s.length + Math.random() * 80;
       });
+
       order.sort(function (a, b) {
         return b.sc - a.sc;
       });
@@ -601,9 +683,13 @@
     var plan = [];
 
     for (var i = 0; i < count; i++) {
-      plan.push(type === 'multiple' ? 'mc' :
-        type === 'truefalse' ? 'tf' :
-        (i % 2 === 0 ? 'mc' : 'tf'));
+      plan.push(
+        type === 'multiple'
+          ? 'mc'
+          : type === 'truefalse'
+            ? 'tf'
+            : (i % 2 === 0 ? 'mc' : 'tf')
+      );
     }
 
     var qs = [];
@@ -630,7 +716,9 @@
             q = makeDefinition(def, ctx);
           }
 
-          if (!q) q = makeKnowledgeMC(s, sents, ctx);
+          if (!q) {
+            q = makeKnowledgeMC(s, sents, ctx);
+          }
         } else {
           q = makeTF(s, cands, ctx, tfIdx % 2 === 0);
         }
@@ -640,7 +728,9 @@
         if (q && !used.has(key)) {
           used.add(key);
 
-          if (tryTypes[t] === 'tf') tfIdx++;
+          if (tryTypes[t] === 'tf') {
+            tfIdx++;
+          }
 
           qs.push(q);
           break;
@@ -649,13 +739,17 @@
     }
 
     if (!qs.length) {
-      throw new Error('I could not turn this material into questions. Try a file with longer, explanatory sentences.');
+      throw new Error(
+        'I could not turn this material into questions. Try a file with longer, explanatory sentences.'
+      );
     }
 
     if (qs.length < count) {
-      throw new Error('I could generate only ' + qs.length +
+      throw new Error(
+        'I could generate only ' + qs.length +
         ' unique questions from this material, but you requested ' + count +
-        '. Please add more lesson content with distinct facts and explanations, then try again.');
+        '. Please add more lesson content with distinct facts and explanations, then try again.'
+      );
     }
 
     return shuffle(qs);
@@ -699,11 +793,17 @@
 
   function setStatus(msg, kind) {
     var el = $('status');
+
     if (!el) return;
 
     el.textContent = msg || '';
-    el.style.color = kind === 'error' ? '#b42318' :
-      kind === 'ok' ? '#067647' : '#1d4f91';
+
+    el.style.color = kind === 'error'
+      ? '#b42318'
+      : kind === 'ok'
+        ? '#067647'
+        : '#1d4f91';
+
     el.style.fontWeight = '600';
     el.style.margin = msg ? '14px 0 0' : '0';
   }
@@ -714,15 +814,22 @@
     if (!loaded[url]) {
       loaded[url] = new Promise(function (resolve, reject) {
         var s = document.createElement('script');
+
         s.src = url;
         s.async = true;
+
         s.onload = function () {
           resolve();
         };
+
         s.onerror = function () {
           delete loaded[url];
-          reject(new Error('Could not load a required reading tool. Please check your internet connection and try again.'));
+
+          reject(new Error(
+            'Could not load a required reading tool. Please check your internet connection and try again.'
+          ));
         };
+
         document.head.appendChild(s);
       });
     }
@@ -737,18 +844,27 @@
       var lib = window.pdfjsLib;
 
       if (!lib) {
-        throw new Error('The PDF reader failed to start. Please refresh the page and try again.');
+        throw new Error(
+          'The PDF reader failed to start. Please refresh the page and try again.'
+        );
       }
 
       lib.GlobalWorkerOptions.workerSrc = CONFIG.LIBS.pdfWorker;
 
       return file.arrayBuffer().then(function (buf) {
-        return lib.getDocument({ data: new Uint8Array(buf) }).promise;
+        return lib.getDocument({
+          data: new Uint8Array(buf)
+        }).promise;
       }).catch(function (e) {
         if (e && e.name === 'PasswordException') {
-          throw new Error('This PDF is password-protected. Please remove the password and try again.');
+          throw new Error(
+            'This PDF is password-protected. Please remove the password and try again.'
+          );
         }
-        throw new Error('This PDF could not be read. The file may be damaged.');
+
+        throw new Error(
+          'This PDF could not be read. The file may be damaged.'
+        );
       }).then(function (pdf) {
         var pages = Math.min(pdf.numPages, 300);
         var out = '';
@@ -759,7 +875,10 @@
             return Promise.resolve(out);
           }
 
-          setStatus('Reading PDF… page ' + p + ' of ' + pages, 'info');
+          setStatus(
+            'Reading PDF… page ' + p + ' of ' + pages,
+            'info'
+          );
 
           return pdf.getPage(p).then(function (page) {
             return page.getTextContent();
@@ -774,6 +893,7 @@
 
             out += line + '\n';
             p++;
+
             return next();
           });
         }
@@ -787,14 +907,17 @@
     return loadScript(CONFIG.LIBS.mammoth).then(function () {
       return file.arrayBuffer();
     }).then(function (buf) {
-      return window.mammoth.extractRawText({ arrayBuffer: buf });
+      return window.mammoth.extractRawText({
+        arrayBuffer: buf
+      });
     }).then(function (r) {
       return r.value;
     });
   }
 
   function decodeXml(s) {
-    return s.replace(/&lt;/g, '<')
+    return s
+      .replace(/&lt;/g, '<')
       .replace(/&gt;/g, '>')
       .replace(/&quot;/g, '"')
       .replace(/&apos;/g, "'")
@@ -807,12 +930,14 @@
     }).then(function (buf) {
       return window.JSZip.loadAsync(buf);
     }).then(function (zip) {
-      var names = Object.keys(zip.files).filter(function (n) {
-        return /^ppt\/slides\/slide\d+\.xml$/.test(n);
-      }).sort(function (a, b) {
-        return parseInt(a.match(/(\d+)\.xml/)[1], 10) -
-          parseInt(b.match(/(\d+)\.xml/)[1], 10);
-      });
+      var names = Object.keys(zip.files)
+        .filter(function (n) {
+          return /^ppt\/slides\/slide\d+\.xml$/.test(n);
+        })
+        .sort(function (a, b) {
+          return parseInt(a.match(/(\d+)\.xml/)[1], 10) -
+            parseInt(b.match(/(\d+)\.xml/)[1], 10);
+        });
 
       if (!names.length) {
         throw new Error('No slides were found in this PowerPoint file.');
@@ -832,7 +957,9 @@
                 texts.push(decodeXml(m[1]));
               }
 
-              if (texts.length) out += texts.join('') + '\n';
+              if (texts.length) {
+                out += texts.join('') + '\n';
+              }
             });
           });
         });
@@ -847,7 +974,11 @@
       return window.Tesseract.recognize(file, 'eng', {
         logger: function (m) {
           if (m && m.status === 'recognizing text') {
-            setStatus('Reading text from image… ' + Math.round(m.progress * 100) + '%', 'info');
+            setStatus(
+              'Reading text from image… ' +
+              Math.round(m.progress * 100) + '%',
+              'info'
+            );
           }
         }
       });
@@ -867,13 +998,20 @@
     if (ext === 'pdf') return extractPdf(file);
     if (ext === 'docx') return extractDocx(file);
     if (ext === 'pptx') return extractPptx(file);
-    if (ext === 'png' || ext === 'jpg' || ext === 'jpeg') return ocrImage(file);
 
-    if (ext === 'doc') {
-      return Promise.reject(new Error('Old .doc files cannot be read in the browser. Please save it as .docx or PDF and upload it again.'));
+    if (ext === 'png' || ext === 'jpg' || ext === 'jpeg') {
+      return ocrImage(file);
     }
 
-    return Promise.reject(new Error('This file type is not supported. Please use PDF, DOCX, PPTX, TXT, PNG, or JPG.'));
+    if (ext === 'doc') {
+      return Promise.reject(new Error(
+        'Old .doc files cannot be read in the browser. Please save it as .docx or PDF and upload it again.'
+      ));
+    }
+
+    return Promise.reject(new Error(
+      'This file type is not supported. Please use PDF, DOCX, PPTX, TXT, PNG, or JPG.'
+    ));
   }
 
   function getSource() {
@@ -883,9 +1021,11 @@
       text = String(text || '').slice(0, CONFIG.MAX_CHARS);
 
       if (text.replace(/\s/g, '').length < 150) {
-        throw new Error(ext === 'pdf'
-          ? 'I could not find enough readable text in this PDF. If it is a scanned or image-only PDF, upload photos of the pages in the “By scanning” tab, or paste the text there.'
-          : minMsg + ' Please provide longer lesson material.');
+        throw new Error(
+          ext === 'pdf'
+            ? 'I could not find enough readable text in this PDF. If it is a scanned or image-only PDF, upload photos of the pages in the "By scanning" tab, or paste the text there.'
+            : minMsg + ' Please provide longer lesson material.'
+        );
       }
 
       return {
@@ -898,27 +1038,37 @@
       var p = ($('promptText').value || '').trim();
 
       if (!p) {
-        return Promise.reject(new Error('Please type or paste your lesson text in the box first.'));
+        return Promise.reject(new Error(
+          'Please type or paste your lesson text in the box first.'
+        ));
       }
 
       if (p.length < 150 && !CONFIG.AI_ENDPOINT) {
-        return Promise.reject(new Error('This offline version builds questions from text you provide. Paste your lesson notes (at least a few sentences) into the box, or use “By file”.'));
+        return Promise.reject(new Error(
+          'This offline version builds questions from text you provide. Paste your lesson notes (at least a few sentences) into the box, or use "By file".'
+        ));
       }
 
-      return Promise.resolve(finish(p, 'Pasted text', 'txt'));
+      return Promise.resolve(
+        finish(p, 'Pasted text', 'txt')
+      );
     }
 
     if (state.mode === 'scan') {
       var typed = ($('scanText').value || '').trim();
 
       if (typed.length >= 150) {
-        return Promise.resolve(finish(typed, 'Pasted notes', 'txt'));
+        return Promise.resolve(
+          finish(typed, 'Pasted notes', 'txt')
+        );
       }
 
       if (!state.scanFile) {
-        return Promise.reject(new Error(typed
-          ? 'The pasted notes are too short. Add more text or choose a scanned image.'
-          : 'Please choose a scanned image or paste the text of your notes.'));
+        return Promise.reject(new Error(
+          typed
+            ? 'The pasted notes are too short. Add more text or choose a scanned image.'
+            : 'Please choose a scanned image or paste the text of your notes.'
+        ));
       }
 
       return ocrImage(state.scanFile).then(function (t) {
@@ -927,7 +1077,9 @@
     }
 
     if (!state.file) {
-      return Promise.reject(new Error('Please choose a file first, then click “Generate Quiz”.'));
+      return Promise.reject(new Error(
+        'Please choose a file first, then click "Generate Quiz".'
+      ));
     }
 
     var ext = extFor(state.file);
@@ -942,17 +1094,26 @@
   function generateWithAI(opts) {
     return fetch(CONFIG.AI_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json'
+      },
       body: JSON.stringify(opts)
     }).then(function (r) {
-      if (!r.ok) throw new Error('AI service error ' + r.status);
+      if (!r.ok) {
+        throw new Error('AI service error ' + r.status);
+      }
+
       return r.json();
     }).then(function (data) {
       var list = (data && data.questions) || [];
       var out = [];
 
       list.forEach(function (q) {
-        if (!q || !q.question || !Array.isArray(q.options) || q.options.length < 2) return;
+        if (!q || !q.question ||
+          !Array.isArray(q.options) ||
+          q.options.length < 2) {
+          return;
+        }
 
         var idx = typeof q.answer === 'number'
           ? q.answer
@@ -965,7 +1126,11 @@
         });
 
         out.push({
-          type: (q.options.length === 2 && low.indexOf('true') > -1 && low.indexOf('false') > -1) ? 'tf' : 'mc',
+          type: (
+            q.options.length === 2 &&
+            low.indexOf('true') > -1 &&
+            low.indexOf('false') > -1
+          ) ? 'tf' : 'mc',
           text: String(q.question),
           options: q.options.map(String),
           correct: idx,
@@ -973,7 +1138,9 @@
         });
       });
 
-      if (!out.length) throw new Error('AI returned no usable questions');
+      if (!out.length) {
+        throw new Error('AI returned no usable questions');
+      }
 
       return out.slice(0, opts.count);
     });
@@ -990,10 +1157,12 @@
 
     qs.forEach(function (q, i) {
       var card = document.createElement('div');
+
       card.className = 'q-card';
       card.setAttribute('role', 'group');
 
       var num = document.createElement('div');
+
       num.className = 'q-num';
       num.id = 'qh' + i;
       num.textContent = 'Question ' + (i + 1) + ' of ' + qs.length;
@@ -1001,6 +1170,7 @@
       card.setAttribute('aria-labelledby', num.id);
 
       var txt = document.createElement('p');
+
       txt.className = 'q-text';
       txt.textContent = (q.type === 'tf' ? 'True or False: ' : '') + q.text;
 
@@ -1012,6 +1182,7 @@
         lab.className = 'q-opt';
 
         var inp = document.createElement('input');
+
         inp.type = 'radio';
         inp.name = 'q' + i;
         inp.value = String(j);
@@ -1021,26 +1192,38 @@
 
         lab.appendChild(inp);
         lab.appendChild(sp);
+
         opts.appendChild(lab);
       });
 
       card.appendChild(num);
       card.appendChild(txt);
       card.appendChild(opts);
+
       box.appendChild(card);
     });
 
     $('quizMeta').textContent = metaText;
 
     var sb = $('scoreBox');
+
     sb.classList.add('hidden');
     sb.textContent = '';
 
-    var submit = document.querySelector('#quizForm button[type="submit"]');
-    if (submit) submit.disabled = false;
+    var submit = document.querySelector(
+      '#quizForm button[type="submit"]'
+    );
+
+    if (submit) {
+      submit.disabled = false;
+    }
 
     $('quizResults').classList.remove('hidden');
-    $('quizResults').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    $('quizResults').scrollIntoView({
+      behavior: 'smooth',
+      block: 'start'
+    });
   }
 
   function gradeQuiz(e) {
@@ -1057,7 +1240,10 @@
     state.questions.forEach(function (q, i) {
       var card = cards[i];
       var labels = card.querySelectorAll('.q-opt');
-      var chosen = card.querySelector('input[name="q' + i + '"]:checked');
+
+      var chosen = card.querySelector(
+        'input[name="q' + i + '"]:checked'
+      );
 
       Array.prototype.forEach.call(labels, function (l) {
         l.querySelector('input').disabled = true;
@@ -1076,14 +1262,18 @@
         } else {
           skipped++;
         }
+
         card.classList.add('wrong');
       }
 
       var fb = document.createElement('p');
       fb.className = 'q-explain';
-      fb.textContent = (right
-        ? '✓ Correct. '
-        : '✗ Correct answer: ' + q.options[q.correct] + '. ') + (q.explain || '');
+
+      fb.textContent = (
+        right
+          ? '✓ Correct. '
+          : '✗ Correct answer: ' + q.options[q.correct] + '. '
+      ) + (q.explain || '');
 
       card.appendChild(fb);
     });
@@ -1091,22 +1281,35 @@
     var total = state.questions.length;
     var pct = Math.round((score / total) * 100);
 
-    var msg = pct >= 90 ? 'Excellent work!' :
-      pct >= 75 ? 'Great job!' :
-      pct >= 50 ? 'Good effort — review the missed items.' :
-      'Keep practicing — review the explanations below.';
+    var msg = pct >= 90
+      ? 'Excellent work!'
+      : pct >= 75
+        ? 'Great job!'
+        : pct >= 50
+          ? 'Good effort — review the missed items.'
+          : 'Keep practicing — review the explanations below.';
 
     var sb = $('scoreBox');
-    sb.textContent = 'You scored ' + score + ' out of ' + total +
+
+    sb.textContent =
+      'You scored ' + score + ' out of ' + total +
       ' (' + pct + '%). ' + msg +
       (skipped ? ' ' + skipped + ' unanswered.' : '');
 
     sb.classList.remove('hidden');
 
-    var submit = document.querySelector('#quizForm button[type="submit"]');
-    if (submit) submit.disabled = true;
+    var submit = document.querySelector(
+      '#quizForm button[type="submit"]'
+    );
 
-    sb.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (submit) {
+      submit.disabled = true;
+    }
+
+    sb.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center'
+    });
   }
 
   /* ------------------------------ GENERATE FLOW ------------------------------ */
@@ -1118,12 +1321,18 @@
       var p = ($('promptText').value || '').trim();
 
       if (!p) {
-        setStatus('Please type or paste your lesson text in the box first.', 'error');
+        setStatus(
+          'Please type or paste your lesson text in the box first.',
+          'error'
+        );
         return;
       }
 
       if (p.length < 150 && !CONFIG.AI_ENDPOINT) {
-        setStatus('This offline version builds questions from text you provide. Paste your lesson notes (at least a few sentences) into the box, or use “By file”.', 'error');
+        setStatus(
+          'This offline version builds questions from text you provide. Paste your lesson notes (at least a few sentences) into the box, or use "By file".',
+          'error'
+        );
         return;
       }
     } else if (state.mode === 'scan') {
@@ -1138,9 +1347,14 @@
         );
         return;
       }
-    } else if (!state.file) {
-      setStatus('Please choose a file first, then click “Generate Quiz”.', 'error');
-      return;
+    } else {
+      if (!state.file) {
+        setStatus(
+          'Please choose a file first, then click "Generate Quiz".',
+          'error'
+        );
+        return;
+      }
     }
 
     var countEl = $('questionCount');
@@ -1152,12 +1366,15 @@
       rawCount = 50;
     }
 
-    if (countEl) countEl.value = String(rawCount);
+    if (countEl) {
+      countEl.value = String(rawCount);
+    }
 
     var count = rawCount;
     var btn = $('generateBtn');
 
     state.busy = true;
+
     btn.disabled = true;
     btn.textContent = 'Generating…';
 
@@ -1165,7 +1382,10 @@
       $('quizResults').classList.add('hidden');
     }
 
-    setStatus('Preparing your material and generating assessment…', 'info');
+    setStatus(
+      'Preparing your material and generating assessment…',
+      'info'
+    );
 
     try {
       localStorage.setItem('edushare_quiz_status', 'generating');
@@ -1192,7 +1412,11 @@
     }).then(function () {
       if (CONFIG.AI_ENDPOINT) {
         return generateWithAI(opts).catch(function (err) {
-          console.warn('AI backend failed, using offline generator:', err);
+          console.warn(
+            'AI backend failed, using offline generator:',
+            err
+          );
+
           return generateLocal(opts);
         });
       }
@@ -1205,9 +1429,11 @@
         mixed: 'Mixed questions'
       };
 
-      var metaText = qs.length + ' questions · ' +
-        labels[opts.type] + ' · ' + opts.difficulty +
-        ' · Source: ' + sourceName;
+      var metaText =
+        qs.length + ' questions · ' +
+        labels[opts.type] + ' · ' +
+        opts.difficulty + ' · Source: ' +
+        sourceName;
 
       var quizPayload = {
         questions: qs,
@@ -1220,14 +1446,29 @@
       };
 
       try {
-        localStorage.setItem('edushare_active_quiz', JSON.stringify(quizPayload));
-        localStorage.setItem('edushare_quiz_status', 'ready');
+        localStorage.setItem(
+          'edushare_active_quiz',
+          JSON.stringify(quizPayload)
+        );
+
+        localStorage.setItem(
+          'edushare_quiz_status',
+          'ready'
+        );
       } catch (e) {
-        console.warn('Could not write to localStorage:', e);
+        console.warn(
+          'Could not write to localStorage:',
+          e
+        );
       }
 
-      setStatus('✦ Quiz ready! Loading assessment…', 'ok');
+      setStatus(
+        '✦ Quiz ready! Loading assessment…',
+        'ok'
+      );
+
       window.location.href = 'quiz.html';
+
     }).catch(function (err) {
       console.error(err);
 
@@ -1235,12 +1476,17 @@
         'Something went wrong while generating the quiz. Please try again.';
 
       try {
-        localStorage.setItem('edushare_quiz_status', 'error:' + errMsg);
+        localStorage.setItem(
+          'edushare_quiz_status',
+          'error:' + errMsg
+        );
       } catch (e) {}
 
       setStatus(errMsg, 'error');
+
     }).then(function () {
       state.busy = false;
+
       btn.disabled = false;
       btn.textContent = '✦ Generate Quiz';
     });
@@ -1248,7 +1494,11 @@
 
   /* ------------------------------ FILE HANDLING ------------------------------ */
 
-  var FILE_EXT = ['txt', 'pdf', 'doc', 'docx', 'pptx', 'png', 'jpg', 'jpeg'];
+  var FILE_EXT = [
+    'txt', 'pdf', 'doc', 'docx',
+    'pptx', 'png', 'jpg', 'jpeg'
+  ];
+
   var IMG_EXT = ['png', 'jpg', 'jpeg'];
 
   function formatSize(b) {
@@ -1266,18 +1516,26 @@
 
     if (allowed.indexOf(ext) === -1) {
       nameEl.textContent = 'Unsupported file type';
+
       setStatus(
         scan
           ? 'Please choose a PNG or JPG image.'
           : 'Unsupported file. Please use PDF, DOCX, PPTX, TXT, PNG, or JPG.',
         'error'
       );
+
       return;
     }
 
     if (file.size > CONFIG.MAX_FILE_MB * 1048576) {
       nameEl.textContent = 'File too large';
-      setStatus('That file is larger than ' + CONFIG.MAX_FILE_MB + ' MB. Please choose a smaller one.', 'error');
+
+      setStatus(
+        'That file is larger than ' + CONFIG.MAX_FILE_MB +
+        ' MB. Please choose a smaller one.',
+        'error'
+      );
+
       return;
     }
 
@@ -1287,7 +1545,9 @@
       state.file = file;
     }
 
-    nameEl.textContent = 'Selected: ' + file.name + ' (' + formatSize(file.size) + ')';
+    nameEl.textContent =
+      'Selected: ' + file.name + ' (' + formatSize(file.size) + ')';
+
     setStatus('', 'info');
   }
 
@@ -1302,14 +1562,21 @@
 
     Object.keys(panels).forEach(function (k) {
       var p = $(panels[k]);
-      if (p) p.classList.toggle('hidden', k !== mode);
+
+      if (p) {
+        p.classList.toggle('hidden', k !== mode);
+      }
     });
 
-    Array.prototype.forEach.call(document.querySelectorAll('.mode-tabs .tab'), function (t) {
-      var on = t.getAttribute('data-mode') === mode;
-      t.classList.toggle('active', on);
-      t.setAttribute('aria-selected', on ? 'true' : 'false');
-    });
+    Array.prototype.forEach.call(
+      document.querySelectorAll('.mode-tabs .tab'),
+      function (t) {
+        var on = t.getAttribute('data-mode') === mode;
+
+        t.classList.toggle('active', on);
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+      }
+    );
 
     setStatus('', 'info');
   }
@@ -1319,11 +1586,14 @@
   function init() {
     injectStyles();
 
-    Array.prototype.forEach.call(document.querySelectorAll('.mode-tabs .tab'), function (t) {
-      t.addEventListener('click', function () {
-        setMode(t.getAttribute('data-mode'));
-      });
-    });
+    Array.prototype.forEach.call(
+      document.querySelectorAll('.mode-tabs .tab'),
+      function (t) {
+        t.addEventListener('click', function () {
+          setMode(t.getAttribute('data-mode'));
+        });
+      }
+    );
 
     var lessonInput = $('lessonFile');
 
@@ -1359,10 +1629,16 @@
 
       dz.addEventListener('drop', function (e) {
         e.preventDefault();
+
         dz.classList.remove('drag-over');
 
-        var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-        if (f) acceptFile(f, false);
+        var f = e.dataTransfer &&
+          e.dataTransfer.files &&
+          e.dataTransfer.files[0];
+
+        if (f) {
+          acceptFile(f, false);
+        }
       });
     }
 
@@ -1381,23 +1657,35 @@
         if (countInput.value !== '') {
           var val = parseInt(countInput.value, 10);
 
-          if (val > 50) countInput.value = '50';
-          else if (val < 1) countInput.value = '1';
+          if (val > 50) {
+            countInput.value = '50';
+          } else if (val < 1) {
+            countInput.value = '1';
+          }
         }
       });
 
       countInput.addEventListener('blur', function () {
-        if (!countInput.value || parseInt(countInput.value, 10) < 1) {
+        if (
+          !countInput.value ||
+          parseInt(countInput.value, 10) < 1
+        ) {
           countInput.value = '10';
         }
       });
     }
 
     var genBtn = $('generateBtn');
-    if (genBtn) genBtn.addEventListener('click', onGenerate);
+
+    if (genBtn) {
+      genBtn.addEventListener('click', onGenerate);
+    }
 
     var qForm = $('quizForm');
-    if (qForm) qForm.addEventListener('submit', gradeQuiz);
+
+    if (qForm) {
+      qForm.addEventListener('submit', gradeQuiz);
+    }
 
     var nqBtn = $('newQuizBtn');
 
@@ -1412,12 +1700,16 @@
         }
 
         state.questions = [];
+
         setStatus('', 'info');
 
         var b = document.querySelector('.builder');
 
         if (b) {
-          b.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          b.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start'
+          });
         }
       });
     }
@@ -1430,4 +1722,5 @@
   } else {
     init();
   }
+
 })();
