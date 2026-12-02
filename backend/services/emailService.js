@@ -37,6 +37,9 @@ function getTransporter() {
       user: config.smtp.user,
       pass: config.smtp.pass
     },
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 20000,
     tls: {
       rejectUnauthorized: true
     }
@@ -279,8 +282,15 @@ EduShare Team
     html
   };
 
-  const info = await transporter.sendMail(mailOptions);
-  return { messageId: info.messageId, recipient: toEmail };
+  try {
+    const info = await transporter.sendMail(mailOptions);
+    console.log(`[EduShare EmailService] Verification email sent to ${toEmail} (${info.messageId})`);
+    return { messageId: info.messageId, recipient: toEmail };
+  } catch (err) {
+    transporterInstance = null; // rebuild connection on next attempt
+    console.error(`[EduShare EmailService] Verification email FAILED for ${toEmail}: ${err.code || ''} ${err.message}`);
+    throw err;
+  }
 }
 
 /**
@@ -490,8 +500,15 @@ EduShare Team
     html
   };
 
-  const info = await transporter.sendMail(mailOptions);
-  return { messageId: info.messageId, recipient: toEmail };
+  try {
+    const info = await transporter.sendMail(mailOptions);
+    console.log(`[EduShare EmailService] Reset email sent to ${toEmail} (${info.messageId})`);
+    return { messageId: info.messageId, recipient: toEmail };
+  } catch (err) {
+    transporterInstance = null;
+    console.error(`[EduShare EmailService] Reset email FAILED for ${toEmail}: ${err.code || ''} ${err.message}`);
+    throw err;
+  }
 }
 
 module.exports = {

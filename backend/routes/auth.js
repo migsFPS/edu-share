@@ -144,7 +144,7 @@ router.post('/register', registerLimiter, async (req, res) => {
       emailSent,
       message: emailSent
         ? 'Account created successfully! We have sent a verification email to your address. Please verify your account to log in.'
-        : 'Account created! (Note: Real Gmail delivery requires configuring your SMTP_PASS App Password in .env).',
+        : 'Account created, but we could not send the verification email. Please click "Resend Verification" on the login page, or contact the administrator.',
       email: cleanEmail,
       role: normalizedRole
     });
@@ -315,7 +315,11 @@ router.post('/resend-verification', resendLimiter, async (req, res) => {
     try {
       await sendVerificationEmail(cleanEmail, rawToken, user.full_name);
     } catch (err) {
-      console.warn(`[EduShare Resend Verification] Email send warning for ${cleanEmail}: ${err.message}`);
+      console.error(`[EduShare Resend Verification] Email send failed for ${cleanEmail}: ${err.message}`);
+      return res.status(502).json({
+        success: false,
+        error: 'We could not send the verification email right now. Please try again in a few minutes or contact the administrator.'
+      });
     }
 
     return res.status(200).json({

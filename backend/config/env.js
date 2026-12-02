@@ -15,8 +15,9 @@ const config = {
   nodeEnv: process.env.NODE_ENV || 'development',
   isProduction: process.env.NODE_ENV === 'production',
   
-  frontendUrl: (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, ''),
-  backendUrl: (process.env.BACKEND_URL || 'http://localhost:3000').replace(/\/+$/, ''),
+  // On Vercel, fall back to the deployment URL so email links never point to localhost
+  frontendUrl: (process.env.FRONTEND_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000'))).replace(/\/+$/, ''),
+  backendUrl: (process.env.BACKEND_URL || process.env.FRONTEND_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:3000')).replace(/\/+$/, ''),
   
   // Gmail SMTP Configuration
   smtp: {
@@ -24,7 +25,8 @@ const config = {
     port: parseInt(process.env.SMTP_PORT || '465', 10),
     secure: (process.env.SMTP_PORT || '465') === '465', // Port 465 uses SSL/TLS
     user: process.env.SMTP_USER || 'edushare12@gmail.com',
-    pass: process.env.SMTP_PASS || '',
+    // Gmail shows App Passwords as "abcd efgh ijkl mnop"; spaces/quotes must be removed
+    pass: (process.env.SMTP_PASS || '').replace(/[\s"']/g, ''),
     from: process.env.EMAIL_FROM || 'EduShare <edushare12@gmail.com>'
   },
   
